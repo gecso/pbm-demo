@@ -123,6 +123,23 @@ services:
     networks:
       mongo-net:
 
+  minio-create-bucket:
+    image: minio/mc
+    container_name: pbm-minio-create-bucket
+    depends_on:
+      - minio
+    entrypoint: >
+      /bin/sh -c "
+      until mc alias set local http://minio:9000 minio minio123; do
+        echo 'waiting for minio...';
+        sleep 2;
+      done;
+      mc mb --ignore-existing local/pbm-backups;
+      echo 'bucket pbm-backups is ready';
+      "
+    networks:
+      - mongo-net
+
 volumes:
   mongo-primary-data:
   mongo-secondary-1-data:
