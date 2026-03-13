@@ -1,0 +1,6 @@
+зайти 
+http://localhost:9001/browser/pbm-backups
+
+minio / minio123
+
+Создать bucket pbm-backups

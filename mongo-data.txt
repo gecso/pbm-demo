@@ -1,0 +1,23 @@
+const dbNames = ["testdb1", "testdb2", "testdb3"];
+const docsPerDb = 100;
+
+dbNames.forEach(dbName => {
+
+    const testDb = db.getSiblingDB(dbName);
+    const collection = testDb.people;
+
+    const batch = [];
+    const runId = new Date().getTime();
+
+    for (let i = 0; i < docsPerDb; i++) {
+        batch.push({
+            name: `User_${runId}_${i}`,
+            age: Math.floor(Math.random() * 60) + 18,
+            createdAt: new Date()
+        });
+    }
+
+    collection.insertMany(batch);
+
+    print(`Inserted ${docsPerDb} docs into ${dbName}.people`);
+});

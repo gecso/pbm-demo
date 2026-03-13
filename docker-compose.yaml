@@ -1,0 +1,139 @@
+services:
+  mongo-pbm-4-primary:
+    image: mongo:7.0.5
+    container_name: mongo-pbm-4-primary
+    command: ["--replSet=mongo-pbm-4", "--bind_ip_all", "--keyFile=/etc/mongo-keyfile"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: admin
+    ports:
+      - "27017:27017"
+    volumes:
+      - ./mongo-keyfile:/etc/mongo-keyfile:ro
+      - mongo-primary-data:/data/db
+    networks:
+      mongo-net:
+        ipv4_address: 172.25.0.2
+
+  mongo-pbm-4-secondary-1:
+    image: mongo:7.0.5
+    container_name: mongo-pbm-4-secondary-1
+    command: ["--replSet=mongo-pbm-4", "--bind_ip_all", "--keyFile=/etc/mongo-keyfile"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: admin
+    ports:
+      - "27018:27017"
+    volumes:
+      - ./mongo-keyfile:/etc/mongo-keyfile:ro
+      - mongo-secondary-1-data:/data/db
+    networks:
+      mongo-net:
+        ipv4_address: 172.25.0.3
+
+  mongo-pbm-4-secondary-2:
+    image: mongo:7.0.5
+    container_name: mongo-pbm-4-secondary-2
+    command: ["--replSet=mongo-pbm-4", "--bind_ip_all", "--keyFile=/etc/mongo-keyfile"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: admin
+    ports:
+      - "27019:27017"
+    volumes:
+      - ./mongo-keyfile:/etc/mongo-keyfile:ro
+      - mongo-secondary-2-data:/data/db
+    networks:
+      mongo-net:
+        ipv4_address: 172.25.0.4
+
+  mongo-pbm-4-secondary-ro:
+    image: mongo:7.0.5
+    container_name: mongo-pbm-4-secondary-ro
+    command: ["--replSet=mongo-pbm-4", "--bind_ip_all", "--keyFile=/etc/mongo-keyfile"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: admin
+    ports:
+      - "27020:27017"
+    volumes:
+      - ./mongo-keyfile:/etc/mongo-keyfile:ro
+      - mongo-secondary-ro-data:/data/db
+    networks:
+      mongo-net:
+        ipv4_address: 172.25.0.5
+
+  pbm-primary:
+    image: percona/percona-backup-mongodb:latest
+    container_name: pbm-primary
+    depends_on:
+      - mongo-pbm-4-primary
+    environment:
+      PBM_MONGODB_URI: "mongodb://admin:admin@mongo-pbm-4-primary:27017/?replicaSet=mongo-pbm-4"
+    networks:
+      mongo-net:
+
+  pbm-secondary-1:
+    image: percona/percona-backup-mongodb:latest
+    container_name: pbm-secondary-1
+    depends_on:
+      - mongo-pbm-4-secondary-1
+    environment:
+      PBM_MONGODB_URI: "mongodb://admin:admin@mongo-pbm-4-secondary-1:27017/?replicaSet=mongo-pbm-4"
+    networks:
+      mongo-net:
+
+  pbm-secondary-2:
+    image: percona/percona-backup-mongodb:latest
+    container_name: pbm-secondary-2
+    depends_on:
+      - mongo-pbm-4-secondary-2
+    environment:
+      PBM_MONGODB_URI: "mongodb://admin:admin@mongo-pbm-4-secondary-2:27017/?replicaSet=mongo-pbm-4"
+    networks:
+      mongo-net:
+
+  pbm-secondary-ro:
+    image: percona/percona-backup-mongodb:latest
+    container_name: pbm-secondary-ro
+    depends_on:
+      - mongo-pbm-4-secondary-ro
+    environment:
+      PBM_MONGODB_URI: "mongodb://admin:admin@mongo-pbm-4-secondary-ro:27017/?replicaSet=mongo-pbm-4"
+    networks:
+      mongo-net:
+
+  minio:
+    image: minio/minio
+    container_name: pbm-minio
+    depends_on:
+      - mongo-pbm-4-primary
+      - mongo-pbm-4-secondary-1
+      - mongo-pbm-4-secondary-2
+      - mongo-pbm-4-secondary-ro
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: minio123
+    volumes:
+      - ./minio-data:/data
+    networks:
+      mongo-net:
+
+volumes:
+  mongo-primary-data:
+  mongo-secondary-1-data:
+  mongo-secondary-2-data:
+  mongo-secondary-ro-data:
+  minio-data:
+
+networks:
+  mongo-net:
+    driver: bridge
+    ipam:
+      driver: default
+      config:
+        - subnet: 172.25.0.0/16

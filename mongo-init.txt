@@ -1,0 +1,27 @@
+
+docker exec -it mongo-pbm-4-primary mongosh -u admin -p admin --authenticationDatabase admin
+
+
+
+
+rs.initiate({
+  _id: "mongo-pbm-4",
+  members: [
+    { _id: 0, host: "mongo-pbm-4-primary:27017", priority: 2 },
+    { _id: 1, host: "mongo-pbm-4-secondary-1:27017", priority: 1 },
+    { _id: 2, host: "mongo-pbm-4-secondary-2:27017", priority: 1 },
+    { _id: 3, host: "mongo-pbm-4-secondary-ro:27017", priority: 0, votes: 0, hidden: true }
+  ]
+})
+
+
+
+
+sudo nano /etc/hosts
+
+127.0.0.1  mongo-pbm-4-primary
+127.0.0.1  mongo-pbm-4-secondary-1
+127.0.0.1  mongo-pbm-4-secondary-2
+127.0.0.1  mongo-pbm-4-secondary-ro
+
+mongodb://admin:admin@127.0.0.1:27017/?authSource=admin
