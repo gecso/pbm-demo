@@ -98,6 +98,7 @@ S3 us-east-1 http://pbm-minio:9000/pbm-backups/mongo-pbm-4
   Snapshots:
     2026-03-13T12:56:23Z 1004.32KB <logical> success [restore_to_time: 2026-03-13T12:56:27]
 
+   > 2026-03-13T12:56:23Z - имя бэкапа
 
 
 ## Проверка кол-ва документов в БД
@@ -107,7 +108,31 @@ mongosh "mongodb://admin:admin@localhost:27017" --eval "db.getSiblingDB('testdb1
 ```
 
 
-pbm restore --base-snapshot 2026-03-13T12:56:23Z --time 
-2026-03-13T13:10:14
+## Тестовое восстановление данных
 
+Восстанавливать бэкап рекомендуется на отдельный replica set [Документация pbm](https://docs.percona.com/percona-backup-mongodb/features/restore-new-env.html), но в качестве примера выполним в том же, где и делали бэкап. 
+!!! Перед выполнением восстановления рекоментдуется отключить Point-in-time-recovery (PITR),выполнив команду:
+
+```bash
+docker exec -it pbm-primary bash -c "pbm config --set pitr.enabled=false"
+```
+
+Выполнение восстановления:
+
+```bash
 docker exec -it pbm-primary bash -c "pbm restore --base-snapshot 2026-03-13T12:56:23Z --time 2026-03-13T13:10:14"
+```
+
+Параметр *--base-snapshot* необязателен (использовать когда есть несколько бэкапов и необходимо выбрать специфический). В качестве значения используем название, которое видим в списке снепшотов(2026-03-13T12:56:23Z
+
+S3 us-east-1:
+  Snapshots:
+    ## **2026-03-13T12:56:23Z** 1004.32KB <logical> success [restore_to_time: 2026-03-13T12:56:27]
+
+Параметр *--time* - время, до которого хотив восстановить данные (должно быть в промежутке между временем бэкапа и временем последнего чвнка данных)
+
+
+После восстановления для включения PITR выполнить команду:
+```bash
+docker exec -it pbm-primary bash -c "pbm config --set pitr.enabled=true"
+```
