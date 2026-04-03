@@ -1,138 +1,148 @@
-# About
 
-Демо инкрементального бекапа через percona backaup mongo
+### 
 
-## Подготовка
-
-1. Клонируем demo репозиторий
-
-```bash
-git clone https://github.com/gecso/pbm-demo.git
-```
-
-2. Запускаем docker-compose
-
-```bash
 docker compose up -d
-```
 
-3. Проверяем статус запущенных контейнеров
+### init first replicaset
 
-```bash
-docker compose ps
-```
 
-Должны увидеть 4 ноды mongo
-NAME                       IMAGE         COMMAND                  SERVICE                    CREATED          STATUS          PORTS
-mongo-pbm-4-primary        mongo:7.0.5   "docker-entrypoint.s…"   mongo-pbm-4-primary        34 seconds ago   Up 34 seconds   0.0.0.0:27017->27017/tcp, [::]:27017->27017/tcp
-mongo-pbm-4-secondary-1    mongo:7.0.5   "docker-entrypoint.s…"   mongo-pbm-4-secondary-1    34 seconds ago   Up 34 seconds   0.0.0.0:27018->27017/tcp, [::]:27018->27017/tcp
-mongo-pbm-4-secondary-2    mongo:7.0.5   "docker-entrypoint.s…"   mongo-pbm-4-secondary-2    34 seconds ago   Up 34 seconds   0.0.0.0:27019->27017/tcp, [::]:27019->27017/tcp
-mongo-pbm-4-secondary-ro   mongo:7.0.5   "docker-entrypoint.s…"   mongo-pbm-4-secondary-ro   34 seconds ago   Up 34 seconds   0.0.0.0:27020->27017/tcp, [::]:27020->27017/tcp
-pbm-minio                  minio/minio   "/usr/bin/docker-ent…"   minio                      34 seconds ago   Up 33 seconds   0.0.0.0:9000-9001->9000-9001/tcp, [::]:9000-9001->9000-9001/tcp
+docker exec -it mongo-pbm-4-primary mongosh -u admin -p admin --authenticationDatabase admin
 
-4. Настройка ReplicaSet для mongo
+rs.initiate({
+  _id: "mongo-pbm-4",
+  members: [
+    { _id: 0, host: "mongo-pbm-4-primary:27017", priority: 2 },
+    { _id: 1, host: "mongo-pbm-4-secondary-1:27017", priority: 1 },
+    { _id: 2, host: "mongo-pbm-4-secondary-2:27017", priority: 1 },
+    { _id: 3, host: "mongo-pbm-4-secondary-ro:27017", priority: 0, votes: 0, hidden: true }
+  ]
+})
 
-```bash
-docker exec -i mongo-pbm-4-primary mongosh -u admin -p admin --authenticationDatabase admin < ./setup-replica
-```
+### init second replicaset
 
-5. Проверяем статус ReplicaSet
+docker exec -it mongo-pbm-2-primary mongosh -u admin -p admin --authenticationDatabase admin
 
-```bash
-docker exec -i mongo-pbm-4-primary mongosh -u admin -p admin --authenticationDatabase admin --eval "rs.status()"
-```
 
-6. Конфигурируем Percona Backup For MongoDb
+rs.initiate({
+  _id: "mongo-pbm-2",
+  members: [
+    { _id: 0, host: "mongo-pbm-2-primary:27017", priority: 2 },
+    { _id: 3, host: "mongo-pbm-2-secondary-1:27017", priority: 0, votes: 0, hidden: true }
+  ]
+})
 
-```bash
+### add hosts config
+
+sudo nano /etc/hosts
+
+127.0.0.1  mongo-pbm-4-primary
+127.0.0.1  mongo-pbm-4-secondary-1
+127.0.0.1  mongo-pbm-4-secondary-2
+127.0.0.1  mongo-pbm-4-secondary-ro
+
+127.0.0.1  mongo-pbm-2-primary
+127.0.0.1  mongo-pbm-2-secondary-1
+
+### add connnection to the mongo rs-1  to the compass
+
+mongodb://admin:admin@127.0.0.1:27017/?replicaSet=mongo-pbm-4&authSource=admin
+
+### Fill mongo first replica set with data 
+
+### add bucket pbm-backups in Minio
+
+### настраиваем сторедж настройки для pbm 
+
 docker exec -i pbm-primary pbm config --file - < pbm-storage.yaml
-```
 
-7. Проверяем конфигурацию
-```bash
-docker exec -it pbm-primary pbm config
-```
+docker exec -i pbm2-primary pbm config --file - < pbm-storage2.yaml
 
-8. Добавить в /etc/hosts
+### делаем бэкап на 1м репдликасете 
 
-```bash
-echo -e "\n# mongo backup demo\n127.0.0.1 mongo-pbm-4-primary\n127.0.0.1 mongo-pbm-4-secondary-1\n127.0.0.1 mongo-pbm-4-secondary-2\n127.0.0.1 mongo-pbm-4-secondary-ro" | sudo tee -a /etc/hosts > /dev/null
-```
-
-9. Запускаем генерацию данных
-
-```bash
-npm install && npm run start
-```
-
-## Тестирую backup
-
-1. Заходи в котейнер pbm-primary
-
-```bash
-docker exec -it pbm-primary bash -c "pbm status"
-```
-
-В результате команды видим ошибку
-! ERROR while running PITR backup: 2026-03-13T12:54:59.000+0000 E [mongo-pbm-4/mongo-pbm-4-secondary-ro:27017] [pitr] init: catchup: get last backup: no backup found. full backup is required to start PITR
-
-Это нормально, тк у нас нет начального backup-а
-
-2. Делаем полный backup 
-
-```bash
-docker exec -it pbm-primary bash -c "pbm backup"
-```
-
-3. Проверяем наличие backup-ов
-
-```bash
-docker exec -it pbm-primary bash -c "pbm list"
-```
-
-Видим
-
-Backups:
-========
-S3 us-east-1 http://pbm-minio:9000/pbm-backups/mongo-pbm-4
-  Snapshots:
-    2026-03-13T12:56:23Z 1004.32KB <logical> success [restore_to_time: 2026-03-13T12:56:27]
-
-   > 2026-03-13T12:56:23Z - имя бэкапа
+pbm backup
 
 
-## Проверка кол-ва документов в БД
+### восстанавливаем данные на втором репликасете
 
-```bash
-mongosh "mongodb://admin:admin@localhost:27017" --eval "db.getSiblingDB('testdb1').people.find().count()"
-```
+pbm config --force-resync
 
+pbm restore 2026-03-27T14:11:08Z --replset-remapping="mongo-pbm-2=mongo-pbm-4"
 
-## Тестовое восстановление данных
+### проверяем данные на втором репликасете
 
-Восстанавливать бэкап рекомендуется на отдельный replica set [Документация pbm](https://docs.percona.com/percona-backup-mongodb/features/restore-new-env.html), но в качестве примера выполним в том же, где и делали бэкап. 
-!!! Перед выполнением восстановления рекоментдуется отключить Point-in-time-recovery (PITR),выполнив команду:
+mongosh
 
-```bash
-docker exec -it pbm-primary bash -c "pbm config --set pitr.enabled=false"
-```
+use admin
 
-Выполнение восстановления:
+db.auth("admin", "admin")
 
-```bash
-docker exec -it pbm-primary bash -c "pbm restore --base-snapshot 2026-03-13T12:56:23Z --time 2026-03-13T13:10:14"
-```
+db.adminCommand({ listDatabases: 1 })
 
-Параметр *--base-snapshot* необязателен (использовать когда есть несколько бэкапов и необходимо выбрать специфический). В качестве значения используем название, которое видим в списке снепшотов(2026-03-13T12:56:23Z
+### видим необходимые базы в списке
 
-S3 us-east-1:
-  Snapshots:
-    ## **2026-03-13T12:56:23Z** 1004.32KB <logical> success [restore_to_time: 2026-03-13T12:56:27]
+use testdb2
 
-Параметр *--time* - время, до которого хотив восстановить данные (должно быть в промежутке между временем бэкапа и временем последнего чвнка данных)
+show collections
+p
+testdb2> db.people.find().limit(5).pretty()
 
 
-После восстановления для включения PITR выполнить команду:
-```bash
-docker exec -it pbm-primary bash -c "pbm config --set pitr.enabled=true"
-```
+[
+  {
+    _id: ObjectId('69c6865096877126bf24dd20'),
+    name: 'User_1774618192174_18',
+    age: 55,
+    createdAt: ISODate('2026-03-27T13:29:52.174Z')
+  },
+  {
+    _id: ObjectId('69c6865096877126bf24dd11'),
+    name: 'User_1774618192174_3',
+    age: 76,
+    createdAt: ISODate('2026-03-27T13:29:52.174Z')
+  },
+  {
+    _id: ObjectId('69c6865096877126bf24dd3b'),
+    name: 'User_1774618192174_45',
+    age: 30,
+    createdAt: ISODate('2026-03-27T13:29:52.174Z')
+  },
+  {
+    _id: ObjectId('69c6865096877126bf24dd45'),
+    name: 'User_1774618192174_55',
+    age: 54,
+    createdAt: ISODate('2026-03-27T13:29:52.174Z')
+  },
+  {
+    _id: ObjectId('69c6865096877126bf24dd49'),
+    name: 'User_1774618192174_59',
+    age: 75,
+    createdAt: ISODate('2026-03-27T13:29:52.174Z')
+  }
+]
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+==========
+Восстановление в новый кластер
+
+
+
+
+pbm restore 2026-03-27T13:33:08Z --replset-remapping="mongo-pbm-2=mongo-pbm-4"

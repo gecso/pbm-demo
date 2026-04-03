@@ -1,0 +1,19 @@
+storage:
+  type: s3
+  s3:
+    endpointUrl: "http://pbm-minio:9000"
+    region: "us-east-1"
+    bucket: "pbm-backups"
+    prefix: "mongo-pbm-4"
+    credentials:
+      access-key-id: "minio"
+      secret-access-key: "minio123"
+    forcePathStyle: true
+
+pitr:
+  enabled: false
+  oplogSpanMin: 3
+
+backup:
+  priority:
+    "mongo-pbm-2-secondary-1:27017": 2

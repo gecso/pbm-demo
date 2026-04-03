@@ -63,6 +63,39 @@ services:
       mongo-net:
         ipv4_address: 172.25.0.5
 
+
+  mongo-pbm-2-primary:
+    image: mongo:7.0.5
+    container_name: mongo-pbm-2-primary
+    command: ["--replSet=mongo-pbm-2", "--bind_ip_all", "--keyFile=/etc/mongo-keyfile"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: admin
+    ports:
+      - "27021:27017"
+    volumes:
+      - ./mongo-keyfile:/etc/mongo-keyfile:ro
+      - mongo2-primary-data:/data/db
+    networks:
+      mongo-net:
+        ipv4_address: 172.25.0.6   
+
+  mongo-pbm-2-secondary-1:
+    image: mongo:7.0.5
+    container_name: mongo-pbm-2-secondary-1
+    command: ["--replSet=mongo-pbm-2", "--bind_ip_all", "--keyFile=/etc/mongo-keyfile"]
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: admin
+    ports:
+      - "27022:27017"
+    volumes:
+      - ./mongo-keyfile:/etc/mongo-keyfile:ro
+      - mongo2-secondary-1-data:/data/db
+    networks:
+      mongo-net:
+        ipv4_address: 172.25.0.7
+
   pbm-primary:
     image: percona/percona-backup-mongodb:latest
     container_name: pbm-primary
@@ -103,6 +136,26 @@ services:
     networks:
       mongo-net:
 
+  pbm2-primary:
+    image: percona/percona-backup-mongodb:latest
+    container_name: pbm2-primary
+    depends_on:
+      - mongo-pbm-2-primary
+    environment:
+      PBM_MONGODB_URI: "mongodb://admin:admin@mongo-pbm-2-primary:27017/?replicaSet=mongo-pbm-2"
+    networks:
+      mongo-net:
+
+  pbm2-secondary-1:
+    image: percona/percona-backup-mongodb:latest
+    container_name: pbm2-secondary-1
+    depends_on:
+      - mongo-pbm-2-secondary-1
+    environment:
+      PBM_MONGODB_URI: "mongodb://admin:admin@mongo-pbm-2-secondary-1:27017/?replicaSet=mongo-pbm-2"
+    networks:
+      mongo-net:
+
   minio:
     image: minio/minio
     container_name: pbm-minio
@@ -111,6 +164,8 @@ services:
       - mongo-pbm-4-secondary-1
       - mongo-pbm-4-secondary-2
       - mongo-pbm-4-secondary-ro
+      - mongo-pbm-2-primary
+      - mongo-pbm-2-secondary-1
     command: server /data --console-address ":9001"
     ports:
       - "9000:9000"
@@ -123,28 +178,13 @@ services:
     networks:
       mongo-net:
 
-  minio-create-bucket:
-    image: minio/mc
-    container_name: pbm-minio-create-bucket
-    depends_on:
-      - minio
-    entrypoint: >
-      /bin/sh -c "
-      until mc alias set local http://minio:9000 minio minio123; do
-        echo 'waiting for minio...';
-        sleep 2;
-      done;
-      mc mb --ignore-existing local/pbm-backups;
-      echo 'bucket pbm-backups is ready';
-      "
-    networks:
-      - mongo-net
-
 volumes:
   mongo-primary-data:
   mongo-secondary-1-data:
   mongo-secondary-2-data:
   mongo-secondary-ro-data:
+  mongo2-primary-data:
+  mongo2-secondary-1-data:
   minio-data:
 
 networks:

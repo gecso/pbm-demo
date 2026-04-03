@@ -12,7 +12,7 @@ storage:
 
 pitr:
   enabled: true
-  oplogSpanMin: 10
+  oplogSpanMin: 3
 
 backup:
   priority:
